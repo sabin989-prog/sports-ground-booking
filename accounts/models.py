@@ -4,7 +4,7 @@ from django.db import models
 
 
 phone_validator = RegexValidator(
-    regex=r"^\+?d{9,15}$",
+    regex=r"^\+?\d{9,15}$",
     message="Enter a valid phone number (9 to 15 digits, optional leading +).",
 )
 
