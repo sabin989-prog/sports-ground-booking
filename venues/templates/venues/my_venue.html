@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}My venues{% endblock %}
+{% block content %}
+  <h2>My venues</h2>
+  <p><a class="btn" href="{% url 'venues:venue_create' %}">+ Add venue</a></p>
+
+  {% for venue in venues %}
+    <div class="card">
+      <h3>{{ venue.name }}
+        {% if not venue.is_active %}<span class="badge off">Inactive</span>{% endif %}</h3>
+      <p class="muted">{{ venue.address }}, {{ venue.city }}</p>
+      <p>
+        {% if venue.is_active %}<a href="{% url 'venues:detail' venue.pk %}">View</a> |{% endif %}
+        <a href="{% url 'venues:venue_edit' venue.pk %}">Edit</a> |
+        <a href="{% url 'venues:ground_create' venue.pk %}">Add ground</a>
+      </p>
+      <ul>
+        {% for ground in venue.grounds.all %}
+          <li>{{ ground.name }}, {{ ground.sport.name }}, Rs {{ ground.price_per_hour }}/hr
+            {% if not ground.is_active %}<span class="badge off">Inactive</span>{% endif %}
+            <a href="{% url 'venues:ground_edit' ground.pk %}">Edit</a></li>
+        {% empty %}
+          <li class="muted">No grounds yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% empty %}
+    <p>You have no venues yet.</p>
+  {% endfor %}
+{% endblock %}

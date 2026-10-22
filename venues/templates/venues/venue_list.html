@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Venues{% endblock %}
+{% block content %}
+  <h2>Find a venue</h2>
+  <form method="get">
+    {{ form.as_p }}
+    <button type="submit">Filter</button>
+    <a href="{% url 'venues:list' %}">Reset</a>
+  </form>
+
+  {% for venue in venues %}
+    <div class="card">
+      {% if venue.image %}
+        <img src="{{ venue.image.url }}" alt="{{ venue.name }}" style="max-width:100%; max-height:200px;">
+      {% endif %}
+      <h3><a href="{% url 'venues:detail' venue.pk %}">{{ venue.name }}</a></h3>
+      <p class="muted">{{ venue.address }}, {{ venue.city }}</p>
+      <ul>
+        {% for ground in venue.matching_grounds %}
+          <li>{{ ground.name }}: {{ ground.sport.name }}
+            <span class="badge">{{ ground.sport.get_category_display }}</span>
+            Rs {{ ground.price_per_hour }}/hr</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% empty %}
+    <p>No venues found.</p>
+  {% endfor %}
+{% endblock %}
