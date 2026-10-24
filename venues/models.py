@@ -42,8 +42,6 @@ class Venue(models.Model):
 
 
 class Ground(models.Model):
-    """One bookable unit: Court 1, Turf A, etc."""
-
     venue = models.ForeignKey(Venue, on_delete=models.CASCADE, related_name="grounds")
     sport = models.ForeignKey(Sport, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
