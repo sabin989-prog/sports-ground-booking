@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Book {{ ground.name }}{% endblock %}
+{% block content %}
+  <h2>{{ ground.name }}</h2>
+  <p class="muted">
+    <a href="{% url 'venues:detail' ground.venue.pk %}">{{ ground.venue.name }}</a>,
+    {{ ground.venue.city }} | {{ ground.sport.name }}
+    <span class="badge">{{ ground.sport.get_category_display }}</span>
+  </p>
+  <p>Rs {{ ground.price_per_hour }} per hour.
+     Open {{ ground.opening_time|time:"H:i" }} to {{ ground.closing_time|time:"H:i" }}.</p>
+
+  <h3>Availability</h3>
+  <form method="get">
+    <input type="date" name="date" value="{{ day|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}">
+    <button type="submit">Show slots</button>
+  </form>
+  <p><strong>{{ day|date:"l, j F Y" }}</strong></p>
+
+  <table class="slots">
+    {% for slot in slots %}
+      <tr class="slot-{{ slot.status }}">
+        <td>{{ slot.start|time:"H:i" }} - {{ slot.end|time:"H:i" }}</td>
+        <td>{% if slot.status == "free" %}Free{% elif slot.status == "booked" %}Booked{% else %}Past{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td>No slots for this ground.</td></tr>
+    {% endfor %}
+  </table>
+
+  <h3>Book this ground</h3>
+  {% if user.is_authenticated %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit">Request booking</button>
+    </form>
+  {% else %}
+    <p><a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">Log in</a> to book.</p>
+  {% endif %}
+{% endblock %}

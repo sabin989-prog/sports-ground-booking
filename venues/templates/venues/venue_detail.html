@@ -16,7 +16,9 @@
     <div class="card">
       <strong>{{ ground.name }}</strong>
       <span class="badge">{{ ground.sport.name }}, {{ ground.sport.get_category_display }}</span>
-      <p>Rs {{ ground.price_per_hour }} per hour. Open {{ ground.opening_time|time:"H:i" }} to {{ ground.closing_time|time:"H:i" }}.</p>
+      <p>Rs {{ ground.price_per_hour }} per hour.
+         Open {{ ground.opening_time|time:"H:i" }} to {{ ground.closing_time|time:"H:i" }}.</p>
+      <a class="btn" href="{% url 'bookings:ground' ground.pk %}">Check availability and book</a>
     </div>
   {% empty %}
     <p>No grounds available right now.</p>
