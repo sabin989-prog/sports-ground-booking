@@ -1,0 +1,10 @@
+{% autoescape off %}
+Hello {{ user.get_username }},
+
+You asked to reset the password for your Sports Ground account.
+Open this link to choose a new password:
+
+{{ protocol }}://{{ domain }}{% url 'accounts:password_reset_confirm' uidb64=uid token=token %}
+
+If you did not ask for this, ignore this email. Your password will not change.
+{% endautoescape %}

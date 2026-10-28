@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Reset password{% endblock %}
+{% block content %}
+  <h2>Forgot your password?</h2>
+  <p>Enter your account email. If it matches an account, we will send a reset link.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Send reset link</button>
+  </form>
+  <p><a href="{% url 'accounts:login' %}">Back to login</a></p>
+{% endblock %}

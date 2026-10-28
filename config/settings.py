@@ -131,3 +131,6 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
+
+PASSWORD_RESET_TIMEOUT = 3600
+

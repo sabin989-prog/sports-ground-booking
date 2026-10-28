@@ -6,6 +6,7 @@
     {% csrf_token %}
     {{ form.as_p }}
     <button type="submit">Login</button>
+    <p><a href="{% url 'accounts:password_reset' %}">Forgot your password?</a></p>
   </form>
   <p>No account? <a href="{% url 'accounts:register' %}">Register</a></p>
 {% endblock %}
