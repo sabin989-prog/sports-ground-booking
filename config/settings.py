@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     'accounts',
     'venues',
     'bookings',
+    'payments',
 ]
 
 MIDDLEWARE = [
@@ -134,3 +135,5 @@ MEDIA_ROOT = Path(config("MEDIA_ROOT", default=str(BASE_DIR / "media")))
 
 PASSWORD_RESET_TIMEOUT = 3600
 
+KHALTI_SECRET_KEY = config("KHALTI_SECRET_KEY", default="")
+KHALTI_BASE_URL = config("KHALTI_BASE_URL", default="https://dev.khalti.com/api/v2")

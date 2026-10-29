@@ -96,3 +96,10 @@ class BookingTests(TestCase):
         self.assertContains(self.client.get(reverse("bookings:my_bookings")), "Court 1")
         self.client.force_login(self.other)
         self.assertNotContains(self.client.get(reverse("bookings:my_bookings")), "Court 1")
+
+    def test_confirmed_booking_cannot_be_cancelled_online(self):
+        b = self.book(8, 9)
+        Booking.objects.filter(pk=b.pk).update(status=Booking.Status.CONFIRMED)
+        b.refresh_from_db()
+        with self.assertRaises(BookingError):
+            cancel_booking(b)

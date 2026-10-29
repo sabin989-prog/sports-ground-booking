@@ -63,6 +63,11 @@ def my_bookings(request):
     history = [b for b in bookings if not b.is_upcoming]
     upcoming.sort(key=lambda b: b.start_datetime)
     return render(request, "bookings/my_bookings.html", {"upcoming": upcoming, "history": history})
+    bookings = (
+        Booking.objects.filter(user=request.user)
+        .select_related("ground__venue", "ground__sport")
+        .prefetch_related("payments")
+    )
 
 
 @login_required

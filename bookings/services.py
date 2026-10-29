@@ -107,13 +107,16 @@ def create_booking(user, ground_id, day, start, end):
             total_price=ground.price_per_hour * hours,  # calculated on the server
             status=Booking.Status.PENDING,
         )
-
-
+        
 def cancel_booking(booking):
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status == Booking.Status.CANCELLED:
             raise BookingError("This booking is already cancelled.")
+        if booking.status == Booking.Status.CONFIRMED:
+            raise BookingError(
+                "This booking is paid. Please contact support to cancel it and arrange a refund."
+            )
         if booking.start_datetime <= timezone.now():
             raise BookingError("A booking that has already started cannot be cancelled.")
         booking.status = Booking.Status.CANCELLED

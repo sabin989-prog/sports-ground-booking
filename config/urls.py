@@ -11,6 +11,7 @@ urlpatterns = [
     path("venues/",include("venues.urls")),
     path("", TemplateView.as_view(template_name="home.html"), name="home"),
     path("bookings/", include("bookings.urls")),
+    path("payments/", include("payments.urls")),
 ]
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

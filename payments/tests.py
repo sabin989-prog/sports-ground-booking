@@ -1,0 +1,178 @@
+from datetime import time, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from bookings.models import Booking
+from bookings.services import cancel_booking, create_booking
+from venues.models import Ground, Sport, Venue
+
+from .models import Payment
+from .services import PaymentError, initiate_payment, verify_payment
+
+
+def initiate_reply(pidx="PIDX1"):
+    return 200, {
+        "pidx": pidx,
+        "payment_url": f"https://test-pay.khalti.com/?pidx={pidx}",
+        "expires_in": 1800,
+    }
+
+
+def lookup_reply(status, pidx="PIDX1", total=160000):
+    code = 200 if status in ("Completed", "Pending", "Initiated") else 400
+    return code, {
+        "pidx": pidx, "total_amount": total, "status": status,
+        "transaction_id": "TXN1" if status == "Completed" else None,
+        "fee": 0, "refunded": False,
+    }
+
+
+@override_settings(KHALTI_SECRET_KEY="test-key")
+class PaymentTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.owner = User.objects.create_user("owner", "o@x.com", "pass12345", role="owner")
+        cls.cust = User.objects.create_user("cust", "c@x.com", "pass12345")
+        cls.other = User.objects.create_user("other", "x@x.com", "pass12345")
+        sport = Sport.objects.create(name="Badminton", category="indoor")
+        venue = Venue.objects.create(
+            owner=cls.owner, name="Hub", address="Main road", city="Hetauda"
+        )
+        cls.ground = Ground.objects.create(
+            venue=venue, sport=sport, name="Court 1", price_per_hour=Decimal("800.00"),
+            opening_time=time(6), closing_time=time(21),
+        )
+        cls.day = timezone.localdate() + timedelta(days=1)
+
+    def setUp(self):
+        # 2 hours x Rs 800 = Rs 1600 = 160000 paisa
+        self.booking = create_booking(self.cust, self.ground.pk, self.day, time(8), time(10))
+        self.request = RequestFactory().get("/")
+
+    def start(self, pidx="PIDX1"):
+        with patch("payments.services._post", return_value=initiate_reply(pidx)):
+            return initiate_payment(self.booking, self.request)
+
+    def check(self, payment, status, **kwargs):
+        reply = lookup_reply(status, pidx=payment.pidx, **kwargs)
+        with patch("payments.services._post", return_value=reply):
+            return verify_payment(payment)
+
+    def test_initiate_sends_amount_in_paisa_and_saves_pidx(self):
+        with patch("payments.services._post", return_value=initiate_reply()) as post:
+            payment = initiate_payment(self.booking, self.request)
+        path, payload = post.call_args[0]
+        self.assertEqual(path, "/epayment/initiate/")
+        self.assertEqual(payload["amount"], 160000)
+        self.assertEqual(payload["purchase_order_id"], payment.purchase_order_id)
+        self.assertEqual(payment.pidx, "PIDX1")
+        self.assertEqual(payment.status, Payment.Status.INITIATED)
+
+    def test_live_payment_is_reused(self):
+        first = self.start()
+        with patch("payments.services._post") as post:
+            second = initiate_payment(self.booking, self.request)
+        post.assert_not_called()
+        self.assertEqual(first.pk, second.pk)
+
+    def test_completed_lookup_confirms_the_booking(self):
+        payment = self.check(self.start(), "Completed")
+        self.booking.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.COMPLETED)
+        self.assertEqual(payment.transaction_id, "TXN1")
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+
+    def test_verifying_twice_is_safe(self):
+        payment = self.check(self.start(), "Completed")
+        with patch("payments.services._post") as post:
+            verify_payment(payment)
+        post.assert_not_called()
+        self.assertEqual(Payment.objects.filter(status=Payment.Status.COMPLETED).count(), 1)
+
+    def test_wrong_amount_is_not_confirmed(self):
+        payment = self.check(self.start(), "Completed", total=100)
+        self.booking.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.REFUND_DUE)
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+    def test_pending_status_holds_the_booking(self):
+        payment = self.check(self.start(), "Pending")
+        self.booking.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+    def test_user_canceled_allows_a_new_attempt(self):
+        payment = self.check(self.start(), "User canceled")
+        self.assertEqual(payment.status, Payment.Status.CANCELED)
+        second = self.start(pidx="PIDX2")
+        self.assertNotEqual(payment.pk, second.pk)
+
+    def test_paid_after_booking_was_cancelled_needs_refund(self):
+        payment = self.start()
+        cancel_booking(self.booking)
+        payment = self.check(payment, "Completed")
+        self.booking.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.REFUND_DUE)
+        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
+
+    def test_cannot_pay_for_a_cancelled_booking(self):
+        cancel_booking(self.booking)
+        with self.assertRaises(PaymentError):
+            self.start()
+
+    def test_cannot_pay_twice(self):
+        self.check(self.start(), "Completed")
+        self.booking.refresh_from_db()
+        with self.assertRaises(PaymentError):
+            initiate_payment(self.booking, self.request)
+
+    def test_pay_view_redirects_to_khalti(self):
+        self.client.force_login(self.cust)
+        with patch("payments.services._post", return_value=initiate_reply()):
+            response = self.client.post(reverse("payments:pay", args=[self.booking.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "https://test-pay.khalti.com/?pidx=PIDX1")
+
+    def test_cannot_start_payment_for_someone_elses_booking(self):
+        self.client.force_login(self.other)
+        response = self.client.post(reverse("payments:pay", args=[self.booking.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_return_view_confirms_using_lookup(self):
+        self.start()
+        self.client.force_login(self.cust)
+        with patch("payments.services._post", return_value=lookup_reply("Completed")):
+            response = self.client.get(
+                reverse("payments:khalti_return"), {"pidx": "PIDX1", "status": "Completed"}
+            )
+        self.assertRedirects(response, reverse("bookings:my_bookings"))
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+
+    def test_fake_callback_cannot_confirm_a_booking(self):
+        self.start()
+        self.client.force_login(self.cust)
+        with patch("payments.services._post", return_value=lookup_reply("Pending")):
+            self.client.get(
+                reverse("payments:khalti_return"), {"pidx": "PIDX1", "status": "Completed"}
+            )
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+    def test_return_view_is_private_to_the_booking_owner(self):
+        self.start()
+        self.client.force_login(self.other)
+        response = self.client.get(reverse("payments:khalti_return"), {"pidx": "PIDX1"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_return_without_pidx_is_404(self):
+        self.client.force_login(self.cust)
+        response = self.client.get(reverse("payments:khalti_return"))
+        self.assertEqual(response.status_code, 404)

@@ -8,16 +8,46 @@
     <div class="card">
       <strong>{{ b.ground.venue.name }}: {{ b.ground.name }}</strong>
       <span class="badge">{{ b.get_status_display }}</span>
-      <p>{{ b.date|date:"D, j M Y" }}, {{ b.start_time|time:"H:i" }} to {{ b.end_time|time:"H:i" }}<br>
+      <p>{{ b.date|date:"D, j M Y" }}, {{ b.start_time|time:"H:i" }}
+         to {{ b.end_time|time:"H:i" }}<br>
          Rs {{ b.total_price }} | {{ b.ground.sport.name }}</p>
+
       {% if b.status == "pending" %}
-        <p class="muted">Pending until payment is confirmed.</p>
+        {% with p=b.latest_payment %}
+          {% if p.status == "pending" %}
+            <p class="muted">Your payment is being processed.</p>
+          {% elif p.status == "refund_due" %}
+            <p class="muted">We received a payment but could not confirm this booking.
+               Please contact support.</p>
+          {% else %}
+            <p class="muted">Not paid yet. The slot is held until payment is confirmed.</p>
+          {% endif %}
+
+          {% if p.status != "pending" %}
+            <form method="post" action="{% url 'payments:pay' b.pk %}" style="display:inline">
+              {% csrf_token %}
+              <button type="submit">Pay Rs {{ b.total_price }} with Khalti</button>
+            </form>
+          {% endif %}
+
+          {% if p.pidx %}
+            {% if p.status == "initiated" or p.status == "pending" %}
+              <form method="post" action="{% url 'payments:check' p.pk %}" style="display:inline">
+                {% csrf_token %}
+                <button type="submit">I already paid: check status</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" action="{% url 'bookings:cancel' b.pk %}"
+              onsubmit="return confirm('Cancel this booking?');" style="display:inline">
+          {% csrf_token %}
+          <button type="submit">Cancel booking</button>
+        </form>
+      {% else %}
+        <p class="muted">Paid. To cancel or get a refund, please contact support.</p>
       {% endif %}
-      <form method="post" action="{% url 'bookings:cancel' b.pk %}"
-            onsubmit="return confirm('Cancel this booking?');">
-        {% csrf_token %}
-        <button type="submit">Cancel booking</button>
-      </form>
     </div>
   {% empty %}
     <p>No upcoming bookings. <a href="{% url 'venues:list' %}">Find a venue</a>.</p>
@@ -27,9 +57,10 @@
   {% for b in history %}
     <div class="card">
       <strong>{{ b.ground.venue.name }}: {{ b.ground.name }}</strong>
-      <span class="badge {% if b.status == 'cancelled' %}off{% endif %}">{{ b.get_status_display }}</span>
-      <p class="muted">{{ b.date|date:"D, j M Y" }}, {{ b.start_time|time:"H:i" }} to {{ b.end_time|time:"H:i" }},
-         Rs {{ b.total_price }}</p>
+      <span class="badge {% if b.status == 'cancelled' %}off{% endif %}">
+        {{ b.get_status_display }}</span>
+      <p class="muted">{{ b.date|date:"D, j M Y" }}, {{ b.start_time|time:"H:i" }}
+         to {{ b.end_time|time:"H:i" }}, Rs {{ b.total_price }}</p>
     </div>
   {% empty %}
     <p class="muted">Nothing here yet.</p>

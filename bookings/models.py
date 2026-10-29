@@ -59,3 +59,7 @@ class Booking(models.Model):
                 self.ground, self.date, self.start_time, self.end_time, exclude_pk=self.pk
             ).exists():
                 raise ValidationError("This slot overlaps another booking.")
+    @property
+    def latest_payment(self):
+        payments = list(self.payments.all())
+        return max(payments, key=lambda p: p.created_at) if payments else None
