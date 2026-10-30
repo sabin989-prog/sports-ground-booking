@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.db.models import Q
 
 from bookings.models import Booking
 
@@ -195,3 +196,27 @@ def verify_open_payments(max_age_hours=48):
         except PaymentError:
             errors += 1
     return checked, errors
+def expire_unpaid_bookings(now=None):
+    """Cancel pending bookings that were never paid. Returns how many were cancelled."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(minutes=settings.BOOKING_HOLD_MINUTES)
+    stale_ids = list(
+        Booking.objects.filter(status=Booking.Status.PENDING, created_at__lt=cutoff)
+        .values_list("pk", flat=True)
+    )
+    expired = 0
+    for pk in stale_ids:
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().get(pk=pk)
+            if booking.status != Booking.Status.PENDING:
+                continue
+            in_progress = booking.payments.filter(
+                Q(status=Payment.Status.PENDING)
+                | Q(status=Payment.Status.INITIATED, expires_at__gt=now)
+            ).exists()
+            if in_progress:
+                continue
+            booking.status = Booking.Status.CANCELLED
+            booking.save(update_fields=["status"])
+            expired += 1
+    return expired

@@ -137,3 +137,17 @@ PASSWORD_RESET_TIMEOUT = 3600
 
 KHALTI_SECRET_KEY = config("KHALTI_SECRET_KEY", default="")
 KHALTI_BASE_URL = config("KHALTI_BASE_URL", default="https://dev.khalti.com/api/v2")
+
+
+BOOKING_HOLD_MINUTES = config("BOOKING_HOLD_MINUTES", default=15, cast=int)
+
+CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://redis:6379/0")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BEAT_SCHEDULE = {
+    "settle-payments-and-expire-bookings": {
+        "task": "payments.tasks.settle_and_expire",
+        "schedule": 60.0,
+    },
+}

@@ -20,7 +20,8 @@
             <p class="muted">We received a payment but could not confirm this booking.
                Please contact support.</p>
           {% else %}
-            <p class="muted">Not paid yet. The slot is held until payment is confirmed.</p>
+            <p class="muted">Not paid yet. Pay before {{ b.hold_expires_at|time:"H:i" }}
+               or the slot is released.</p>
           {% endif %}
 
           {% if p.status != "pending" %}

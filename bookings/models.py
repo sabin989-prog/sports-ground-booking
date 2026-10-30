@@ -3,7 +3,7 @@ from datetime import datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-
+from datetime import datetime, timedelta
 from venues.models import Ground
 
 
@@ -63,3 +63,6 @@ class Booking(models.Model):
     def latest_payment(self):
         payments = list(self.payments.all())
         return max(payments, key=lambda p: p.created_at) if payments else None
+    @property
+    def hold_expires_at(self):
+        return self.created_at + timedelta(minutes=settings.BOOKING_HOLD_MINUTES)

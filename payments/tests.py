@@ -12,7 +12,9 @@ from bookings.services import cancel_booking, create_booking
 from venues.models import Ground, Sport, Venue
 
 from .models import Payment
-from .services import PaymentError, initiate_payment, verify_payment
+from .services import PaymentError, expire_unpaid_bookings, initiate_payment, verify_payment
+from .tasks import settle_and_expire
+
 
 
 def initiate_reply(pidx="PIDX1"):
@@ -176,3 +178,55 @@ class PaymentTests(TestCase):
         self.client.force_login(self.cust)
         response = self.client.get(reverse("payments:khalti_return"))
         self.assertEqual(response.status_code, 404)
+    
+
+    def age_booking(self, minutes=30):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            created_at=timezone.now() - timedelta(minutes=minutes)
+        )
+
+    def test_old_unpaid_booking_is_expired_and_slot_freed(self):
+        self.age_booking()
+        self.assertEqual(expire_unpaid_bookings(), 1)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
+        create_booking(self.other, self.ground.pk, self.day, time(8), time(10))
+
+    def test_fresh_booking_is_kept(self):
+        self.assertEqual(expire_unpaid_bookings(), 0)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+    def test_booking_with_a_live_payment_is_kept(self):
+        self.start()
+        self.age_booking()
+        self.assertEqual(expire_unpaid_bookings(), 0)
+
+    def test_booking_with_a_payment_on_hold_is_kept(self):
+        self.check(self.start(), "Pending")
+        self.age_booking()
+        self.assertEqual(expire_unpaid_bookings(), 0)
+
+    def test_booking_whose_payment_link_expired_is_expired(self):
+        payment = self.start()
+        Payment.objects.filter(pk=payment.pk).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        self.age_booking()
+        self.assertEqual(expire_unpaid_bookings(), 1)
+
+    def test_confirmed_booking_is_never_expired(self):
+        self.check(self.start(), "Completed")
+        self.age_booking()
+        self.assertEqual(expire_unpaid_bookings(), 0)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+
+    def test_task_settles_payments_before_expiring(self):
+        self.start()
+        self.age_booking()
+        with patch("payments.services._post", return_value=lookup_reply("Completed")):
+            result = settle_and_expire()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+        self.assertEqual(result["expired"], 0)
