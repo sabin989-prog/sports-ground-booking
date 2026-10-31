@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+  <h2>Owner dashboard</h2>
+
+  <form method="get">
+    {{ form.as_p }}
+    <button type="submit">Update</button>
+    <a href="{% url 'dashboard:overview' %}">Reset to this month</a>
+  </form>
+
+  <p class="muted">Bookings with a play date from {{ start|date:"j M Y" }}
+     to {{ end|date:"j M Y" }}.</p>
+
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Revenue (confirmed)</span>
+      <strong>Rs {{ summary.revenue|floatformat:2 }}</strong></div>
+    <div class="kpi"><span class="muted">Confirmed bookings</span>
+      <strong>{{ summary.confirmed }}</strong></div>
+    <div class="kpi"><span class="muted">Awaiting payment</span>
+      <strong>{{ summary.pending }}</strong></div>
+    <div class="kpi"><span class="muted">Cancelled</span>
+      <strong>{{ summary.cancelled }}</strong></div>
+  </div>
+
+  <h3>By ground</h3>
+  <table class="data">
+    <tr><th>Venue</th><th>Ground</th><th>Sport</th><th>Confirmed bookings</th>
+        <th>Hours booked</th><th>Revenue</th></tr>
+    {% for row in rows %}
+      <tr>
+        <td>{{ row.ground.venue.name }}</td>
+        <td>{{ row.ground.name }}</td>
+        <td>{{ row.ground.sport.name }}</td>
+        <td>{{ row.bookings }}</td>
+        <td>{{ row.hours|floatformat:"-1" }}</td>
+        <td>Rs {{ row.revenue|floatformat:2 }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">You have no grounds yet.</td></tr>
+    {% endfor %}
+    {% if rows %}
+      <tr>
+        <th colspan="3">Total</th>
+        <th>{{ totals.bookings }}</th>
+        <th>{{ totals.hours|floatformat:"-1" }}</th>
+        <th>Rs {{ totals.revenue|floatformat:2 }}</th>
+      </tr>
+    {% endif %}
+  </table>
+
+  <h3>Next 7 days</h3>
+  <table class="data">
+    <tr><th>Date</th><th>Time</th><th>Ground</th><th>Customer</th><th>Phone</th>
+        <th>Status</th></tr>
+    {% for b in upcoming %}
+      <tr>
+        <td>{{ b.date|date:"D, j M" }}</td>
+        <td>{{ b.start_time|time:"H:i" }} - {{ b.end_time|time:"H:i" }}</td>
+        <td>{{ b.ground.venue.name }}: {{ b.ground.name }}</td>
+        <td>{{ b.user.get_full_name|default:b.user.username }}</td>
+        <td>{{ b.user.phone|default:"-" }}</td>
+        <td>{{ b.get_status_display }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">No bookings in the next 7 days.</td></tr>
+    {% endfor %}
+  </table>
+
+  <p><a class="btn" href="{% url 'dashboard:bookings' %}">See all bookings</a></p>
+{% endblock %}

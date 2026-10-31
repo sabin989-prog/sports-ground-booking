@@ -5,20 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Sports Ground Booking{% endblock %}</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 1rem; }
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 1rem; }
     nav { display: flex; gap: 1rem; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #ddd; margin-bottom: 1rem; }
     nav form { display: inline; margin: 0; }
     .messages { list-style: none; padding: 0; }
     .messages li { padding: .5rem .75rem; background: #e7f5e7; border-radius: 4px; margin-bottom: .5rem; }
+    .messages li.error { background: #fde7e7; }
     .errorlist { color: #b00020; padding-left: 1rem; }
     form p { margin: .75rem 0; }
     input { padding: .4rem; width: 100%; max-width: 320px; }
     button, .btn { padding: .5rem 1rem; cursor: pointer; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .75rem; }
+    .muted { color: #666; }
+    .badge { background: #e7f5e7; padding: .1rem .5rem; border-radius: 10px; font-size: .85em; }
+    .badge.off { background: #fde7e7; }
+    .slots { border-collapse: collapse; width: 100%; max-width: 420px; margin-bottom: 1rem; }
+    .slots td { border: 1px solid #ddd; padding: .3rem .6rem; }
+    .slot-free td { background: #e7f5e7; }
+    .slot-booked td { background: #fde7e7; }
+    .slot-past td { background: #eee; color: #888; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 1rem 0; }
+    .kpi { border: 1px solid #ddd; border-radius: 6px; padding: .6rem .9rem; }
+    .kpi strong { display: block; font-size: 1.4rem; }
+    table.data { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
+    table.data th, table.data td { border: 1px solid #ddd; padding: .35rem .6rem; text-align: left; }
+    .pager { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
   </style>
 </head>
 <body>
   <nav>
     <a href="{% url 'home' %}"><strong>Sports Ground</strong></a>
+    <a href="{% url 'venues:list' %}">Venues</a>
+    {% if user.is_authenticated %}
+      <a href="{% url 'bookings:my_bookings' %}">My bookings</a>
+    {% endif %}
+    {% if user.is_authenticated and user.is_owner %}
+      <a href="{% url 'dashboard:overview' %}">Dashboard</a>
+      <a href="{% url 'venues:my_venues' %}">My venues</a>
+    {% endif %}
     <span style="flex:1"></span>
     {% if user.is_authenticated %}
       <a href="{% url 'accounts:profile' %}">{{ user.username }}</a>
@@ -34,7 +58,7 @@
 
   {% if messages %}
     <ul class="messages">
-      {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+      {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
     </ul>
   {% endif %}
 
