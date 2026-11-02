@@ -3,6 +3,8 @@ from django.db import transaction
 from django.utils import timezone
 from venues.models import Ground
 from .models import Booking
+from notifications.tasks import dispatch, send_booking_cancelled
+from venues.models import Ground
 
 SLOT = timedelta(hours=1)
 MAX_HOURS = 4
@@ -121,4 +123,5 @@ def cancel_booking(booking):
             raise BookingError("A booking that has already started cannot be cancelled.")
         booking.status = Booking.Status.CANCELLED
         booking.save(update_fields=["status"])
+    dispatch(send_booking_cancelled, booking.pk, "cancelled")
     return booking

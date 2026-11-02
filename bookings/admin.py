@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import Booking
-
+from notifications.tasks import dispatch, notify_owner_new_booking, send_booking_confirmed
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
@@ -13,8 +13,12 @@ class BookingAdmin(admin.ModelAdmin):
 
     @admin.action(description="Mark selected pending bookings as confirmed")
     def mark_confirmed(self, request, queryset):
-        n = queryset.filter(status=Booking.Status.PENDING).update(status=Booking.Status.CONFIRMED)
-        self.message_user(request, f"{n} booking(s) confirmed.")
+        ids = list(queryset.filter(status=Booking.Status.PENDING).values_list("pk", flat=True))
+        Booking.objects.filter(pk__in=ids).update(status=Booking.Status.CONFIRMED)
+        for pk in ids:
+            dispatch(send_booking_confirmed, pk)
+            dispatch(notify_owner_new_booking, pk)
+        self.message_user(request, f"{len(ids)} booking(s) confirmed.")
 
     @admin.action(description="Mark selected bookings as cancelled")
     def mark_cancelled(self, request, queryset):

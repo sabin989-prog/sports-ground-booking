@@ -2,16 +2,19 @@ import json
 import urllib.error
 import urllib.request
 from datetime import timedelta
-
 from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.db.models import Q
-
 from bookings.models import Booking
-
 from .models import Payment
+from notifications.tasks import (
+    dispatch, notify_owner_new_booking, send_booking_cancelled,
+    send_booking_confirmed, send_refund_needed,
+)
+
+
 
 MIN_AMOUNT_PAISA = 1000  # Khalti minimum: Rs 10
 TIMEOUT_SECONDS = 20
@@ -130,8 +133,11 @@ def _apply_lookup(payment_id, data):
         if payment.status in FINAL:
             return payment
         if data.get("pidx") != payment.pidx:
-            raise PaymentError("Khalti could not confirm this payment yet. Please try again shortly.")
+            raise PaymentError(
+                "Khalti could not confirm this payment yet. Please try again shortly."
+            )
 
+        previous = payment.status
         khalti_status = data.get("status")
         payment.raw_response = data
         payment.verified_at = timezone.now()
@@ -151,8 +157,17 @@ def _apply_lookup(payment_id, data):
             payment.status = Payment.Status.PENDING
             payment.note = f"Khalti status '{khalti_status}'. Held for review."
         payment.save()
+    if payment.status != previous:  # only after the transaction has committed
+        _notify_payment_change(payment)
     return payment
 
+
+def _notify_payment_change(payment):
+    if payment.status == Payment.Status.COMPLETED:
+        dispatch(send_booking_confirmed, payment.booking_id)
+        dispatch(notify_owner_new_booking, payment.booking_id)
+    elif payment.status == Payment.Status.REFUND_DUE:
+        dispatch(send_refund_needed, payment.pk)
 
 def _settle_completed(payment, data):
     """Khalti says the money arrived. Confirm the booking only if everything matches."""
@@ -196,6 +211,7 @@ def verify_open_payments(max_age_hours=48):
         except PaymentError:
             errors += 1
     return checked, errors
+
 def expire_unpaid_bookings(now=None):
     """Cancel pending bookings that were never paid. Returns how many were cancelled."""
     now = now or timezone.now()
@@ -206,6 +222,7 @@ def expire_unpaid_bookings(now=None):
     )
     expired = 0
     for pk in stale_ids:
+        cancelled = False
         with transaction.atomic():
             booking = Booking.objects.select_for_update().get(pk=pk)
             if booking.status != Booking.Status.PENDING:
@@ -218,5 +235,8 @@ def expire_unpaid_bookings(now=None):
                 continue
             booking.status = Booking.Status.CANCELLED
             booking.save(update_fields=["status"])
+            cancelled = True
+        if cancelled:
             expired += 1
+            dispatch(send_booking_cancelled, pk, "expired")
     return expired

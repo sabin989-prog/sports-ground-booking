@@ -14,7 +14,7 @@ from venues.models import Ground, Sport, Venue
 from .models import Payment
 from .services import PaymentError, expire_unpaid_bookings, initiate_payment, verify_payment
 from .tasks import settle_and_expire
-
+from django.core import mail
 
 
 def initiate_reply(pidx="PIDX1"):
@@ -40,8 +40,8 @@ class PaymentTests(TestCase):
     def setUpTestData(cls):
         User = get_user_model()
         cls.owner = User.objects.create_user("owner", "o@x.com", "pass12345", role="owner")
-        cls.cust = User.objects.create_user("cust", "c@x.com", "pass12345")
-        cls.other = User.objects.create_user("other", "x@x.com", "pass12345")
+        cls.cust = User.objects.create_user("cust", "c@x.com", "pass12345", email_verified=True)
+        cls.other = User.objects.create_user("other", "x@x.com", "pass12345", email_verified=True)
         sport = Sport.objects.create(name="Badminton", category="indoor")
         venue = Venue.objects.create(
             owner=cls.owner, name="Hub", address="Main road", city="Hetauda"
@@ -230,3 +230,36 @@ class PaymentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
         self.assertEqual(result["expired"], 0)
+
+    def test_unverified_user_cannot_start_a_payment(self):
+        User = get_user_model()
+        User.objects.filter(pk=self.other.pk).update(email_verified=False)
+        self.other.refresh_from_db()
+
+        mine = create_booking(self.other, self.ground.pk, self.day, time(12), time(13))
+        self.client.force_login(self.other)
+
+        response = self.client.post(reverse("payments:pay", args=[mine.pk]))
+
+        self.assertRedirects(response, reverse("accounts:profile"))
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_completed_payment_emails_the_customer_and_the_owner(self):
+        mail.outbox.clear()
+        self.check(self.start(), "Completed")
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["c@x.com", "o@x.com"])
+
+    @override_settings(SUPPORT_EMAIL="support@example.com")
+    def test_refund_needed_alerts_support(self):
+        mail.outbox.clear()
+        self.check(self.start(), "Completed", total=100)
+        self.assertEqual([m.to for m in mail.outbox], [["support@example.com"]])
+
+    def test_expiry_emails_the_customer(self):
+        self.age_booking()
+        mail.outbox.clear()
+        expire_unpaid_bookings()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["c@x.com"])
+        self.assertIn("not paid", mail.outbox[0].body)
+    

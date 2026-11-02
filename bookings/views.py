@@ -30,17 +30,27 @@ def ground_book(request, ground_id):
     if request.method == "POST":
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path())
+        if not request.user.email_verified:
+            messages.error(
+                request,
+                "Please verify your email address before booking. "
+                "Check your inbox, or ask for a new link on your profile page.",
+            )
+            return redirect("accounts:profile")
         form = BookingForm(request.POST, ground=ground)
         if form.is_valid():
             try:
                 create_booking(
                     request.user, ground.pk,
-                    form.cleaned_data["date"], form.cleaned_data["start"], form.cleaned_data["end"],
+                    form.cleaned_data["date"], form.cleaned_data["start"],
+                    form.cleaned_data["end"],
                 )
             except BookingError as exc:
                 form.add_error(None, str(exc))
             else:
-                messages.success(request, "Booking requested. It is pending until payment is confirmed.")
+                messages.success(
+                    request, "Booking requested. It is pending until payment is confirmed."
+                )
                 return redirect("bookings:my_bookings")
         day = form.cleaned_data.get("date") or _parse_date(request.POST.get("date")) or today
     else:
@@ -52,7 +62,6 @@ def ground_book(request, ground_id):
         "ground": ground, "form": form, "day": day, "today": today,
         "slots": get_slots(ground, day),
     })
-
 
 @login_required
 def my_bookings(request):

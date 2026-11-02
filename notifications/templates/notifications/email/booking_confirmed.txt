@@ -1,0 +1,15 @@
+{% autoescape off %}Hello {{ booking.user.get_full_name|default:booking.user.username }},
+
+Your booking is confirmed and paid.
+
+Venue:   {{ booking.ground.venue.name }}
+Ground:  {{ booking.ground.name }} ({{ booking.ground.sport.name }})
+Address: {{ booking.ground.venue.address }}, {{ booking.ground.venue.city }}
+Date:    {{ booking.date|date:"l, j F Y" }}
+Time:    {{ booking.start_time|time:"H:i" }} to {{ booking.end_time|time:"H:i" }}
+Paid:    Rs {{ booking.total_price }}
+
+All your bookings: {{ my_bookings }}
+
+To cancel or ask for a refund, please contact support.
+{% endautoescape %}

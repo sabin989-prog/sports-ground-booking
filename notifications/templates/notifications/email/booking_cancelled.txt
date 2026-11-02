@@ -1,0 +1,10 @@
+{% autoescape off %}Hello {{ booking.user.get_full_name|default:booking.user.username }},
+
+{% if expired %}Your booking at {{ booking.ground.venue.name }} was not paid within {{ hold }} minutes, so the slot has been released.{% else %}Your booking at {{ booking.ground.venue.name }} has been cancelled.{% endif %}
+
+Ground: {{ booking.ground.name }}
+Date:   {{ booking.date|date:"l, j F Y" }}
+Time:   {{ booking.start_time|time:"H:i" }} to {{ booking.end_time|time:"H:i" }}
+
+You can book again any time: {{ venues }}
+{% endautoescape %}

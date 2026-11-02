@@ -1,5 +1,6 @@
 from pathlib import Path
 from decouple import config, Csv
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,6 +31,7 @@ INSTALLED_APPS = [
     'bookings',
     'payments',
     'dashboard',
+    'notifications',
 ]
 
 MIDDLEWARE = [
@@ -118,12 +120,6 @@ STATIC_ROOT = Path(config("STATIC_ROOT", default=str(BASE_DIR / "staticfiles")))
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
-
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -146,9 +142,39 @@ CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://redis:6379/0")
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+if config("SMTP_HOST", default=""):
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": config("SMTP_HOST"),
+                "port": config("SMTP_PORT", default=587, cast=int),
+                "use_tls": config("SMTP_USE_TLS", default=True, cast=bool),
+                "username": config("SMTP_USER", default=""),
+                "password": config("SMTP_PASSWORD", default=""),
+                "timeout": 15,
+            },
+        },
+    }
+else:  # development: print emails in the logs
+    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
+
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="Sports Ground <noreply@localhost>")
+SUPPORT_EMAIL = config("SUPPORT_EMAIL", default="")
+SITE_URL = config("SITE_URL", default="http://localhost:8000")
+BOOKING_REMINDER_HOURS = config("BOOKING_REMINDER_HOURS", default=3, cast=int)
+
+# Tasks run immediately while testing, so tests never touch the real queue
+CELERY_TASK_ALWAYS_EAGER = "test" in sys.argv
+CELERY_TASK_EAGER_PROPAGATES = True
+
 CELERY_BEAT_SCHEDULE = {
     "settle-payments-and-expire-bookings": {
         "task": "payments.tasks.settle_and_expire",
         "schedule": 60.0,
+    },
+    "send-booking-reminders": {
+        "task": "notifications.tasks.send_booking_reminders",
+        "schedule": 300.0,
     },
 }

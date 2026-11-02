@@ -41,6 +41,13 @@ def _verify_and_report(request, payment):
 @require_POST
 def pay(request, booking_id):
     booking = get_object_or_404(Booking, pk=booking_id, user=request.user)
+    if not request.user.email_verified:
+        messages.error(
+            request,
+            "Please verify your email address before paying. "
+            "Check your inbox, or ask for a new link on your profile page.",
+        )
+        return redirect("accounts:profile")
     try:
         payment = initiate_payment(booking, request)
     except PaymentError as exc:

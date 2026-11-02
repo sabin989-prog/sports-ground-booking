@@ -3,6 +3,18 @@
 {% block content %}
   <h2>My Profile</h2>
   <p>Role: <strong>{{ user.get_role_display }}</strong></p>
+  <p>Email status:
+    {% if user.email_verified %}
+      <span class="badge">Verified</span>
+    {% else %}
+      <span class="badge off">Not verified</span>
+      <form method="post" action="{% url 'accounts:resend_verification' %}"
+            style="display:inline">
+        {% csrf_token %}
+        <button type="submit">Send me a new verification link</button>
+      </form>
+    {% endif %}
+  </p>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}

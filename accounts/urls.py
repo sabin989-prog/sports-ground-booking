@@ -42,4 +42,6 @@ urlpatterns = [
         ),
         name="password_reset_confirm",
     ),
+    path("verify/resend/", views.resend_verification, name="resend_verification"),
+    path("verify/<str:token>/", views.verify_email, name="verify_email"),
 ]

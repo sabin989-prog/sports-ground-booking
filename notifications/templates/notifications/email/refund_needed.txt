@@ -1,0 +1,11 @@
+{% autoescape off %}A payment needs a refund.
+
+Payment:   {{ payment.purchase_order_id }}
+Amount:    Rs {{ payment.amount }}
+Customer:  {{ payment.booking.user.get_username }} ({{ payment.booking.user.email }})
+Booking:   {{ payment.booking.ground.venue.name }}, {{ payment.booking.ground.name }}, {{ payment.booking.date }}
+Reason:    {{ payment.note }}
+
+Refund the customer in the Khalti dashboard, then mark it refunded here:
+{{ admin_url }}
+{% endautoescape %}

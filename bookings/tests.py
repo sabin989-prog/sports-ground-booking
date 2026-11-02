@@ -7,6 +7,7 @@ from django.utils import timezone
 from venues.models import Ground, Sport, Venue
 from .models import Booking
 from .services import BookingError, create_booking, get_slots, cancel_booking
+from django.core import mail
 
 
 class BookingTests(TestCase):
@@ -103,3 +104,33 @@ class BookingTests(TestCase):
         b.refresh_from_db()
         with self.assertRaises(BookingError):
             cancel_booking(b)
+
+    def test_unverified_user_cannot_book_through_the_site(self):
+        newbie = get_user_model().objects.create_user("newbie", "n@x.com", "pass12345")
+        self.client.force_login(newbie)
+        response = self.client.post(
+            reverse("bookings:ground", args=[self.ground.pk]),
+            {"date": self.day.isoformat(), "start_time": "08:00", "hours": 1},
+        )
+        self.assertRedirects(response, reverse("accounts:profile"))
+        self.assertEqual(Booking.objects.count(), 0)
+
+    def test_verified_user_can_book_through_the_site(self):
+        verified = get_user_model().objects.create_user(
+            "verified", "v@x.com", "pass12345", email_verified=True
+        )
+        self.client.force_login(verified)
+        response = self.client.post(
+            reverse("bookings:ground", args=[self.ground.pk]),
+            {"date": self.day.isoformat(), "start_time": "08:00", "hours": 1},
+        )
+        self.assertRedirects(response, reverse("bookings:my_bookings"))
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_cancelling_sends_an_email(self):
+        b = self.book(8, 9)
+        mail.outbox.clear()
+        cancel_booking(b)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.cust.email])
+        self.assertIn("cancelled", mail.outbox[0].subject.lower())
