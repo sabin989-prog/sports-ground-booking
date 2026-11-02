@@ -5,7 +5,19 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from datetime import datetime, timedelta
 from venues.models import Ground
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
+from django.db.models import DateTimeField, ExpressionWrapper, F, Func, Q, Value
 
+
+def _stamp(column):
+    return ExpressionWrapper(F("date") + F(column), output_field=DateTimeField())
+
+
+SLOT_RANGE = Func(
+    _stamp("start_time"), _stamp("end_time"), Value("[)"),
+    function="TSRANGE", output_field=DateTimeRangeField(),
+)
 
 class Booking(models.Model):
     class Status(models.TextChoices):
@@ -31,7 +43,15 @@ class Booking(models.Model):
             models.CheckConstraint(
                 condition=models.Q(end_time__gt=models.F("start_time")),
                 name="booking_end_after_start",
-            )
+            ),
+            ExclusionConstraint(
+                name="booking_no_overlap",
+                expressions=[
+                    ("ground", RangeOperators.EQUAL),
+                    (SLOT_RANGE, RangeOperators.OVERLAPS),
+                ],
+                condition=~Q(status="cancelled"),
+            ),
         ]
         indexes = [models.Index(fields=["ground", "date"], name="booking_ground_date_idx")]
 
