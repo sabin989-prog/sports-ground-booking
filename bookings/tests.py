@@ -1,5 +1,5 @@
 from django.test import TestCase
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -8,6 +8,7 @@ from venues.models import Ground, Sport, Venue
 from .models import Booking
 from .services import BookingError, create_booking, get_slots, cancel_booking
 from django.core import mail
+from django.db import IntegrityError, transaction
 
 
 class BookingTests(TestCase):
@@ -134,3 +135,33 @@ class BookingTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.cust.email])
         self.assertIn("cancelled", mail.outbox[0].subject.lower())
+
+class ExclusionConstraintTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        owner = User.objects.create_user("own", "own@x.com", "Pass-12345-x")
+        self.user = User.objects.create_user("cus", "cus@x.com", "Pass-12345-x")
+        sport = Sport.objects.create(name="Futsal", category="outdoor")
+        venue = Venue.objects.create(owner=owner, name="V", address="A", city="C")
+        self.ground = Ground.objects.create(
+            venue=venue, sport=sport, name="G", price_per_hour=1000,
+            opening_time=time(6), closing_time=time(22))
+        self.day = date.today() + timedelta(days=3)
+
+    def make(self, start, end, status="pending"):
+        return Booking.objects.create(
+            user=self.user, ground=self.ground, date=self.day,
+            start_time=time(start), end_time=time(end), total_price=1000, status=status)
+
+    def test_overlap_is_rejected(self):
+        self.make(8, 10)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.make(9, 11)
+
+    def test_back_to_back_is_allowed(self):
+        self.make(8, 9)
+        self.make(9, 10)
+
+    def test_cancelled_does_not_block(self):
+        self.make(8, 9, status="cancelled")
+        self.make(8, 9)

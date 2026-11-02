@@ -1,10 +1,10 @@
 from datetime import date, datetime, timedelta
-from django.db import transaction
 from django.utils import timezone
 from venues.models import Ground
 from .models import Booking
 from notifications.tasks import dispatch, send_booking_cancelled
 from venues.models import Ground
+from django.db import IntegrityError, transaction
 
 SLOT = timedelta(hours=1)
 MAX_HOURS = 4
@@ -61,7 +61,7 @@ def get_slots(ground, day):
     return slots
 
 
-def create_booking(user, ground_id, day, start, end):
+def _create_booking(user, ground_id, day, start, end):
     # Checks that need no database
     if end <= start:
         raise BookingError("End time must be after start time.")
@@ -109,7 +109,13 @@ def create_booking(user, ground_id, day, start, end):
             total_price=ground.price_per_hour * hours,  # calculated on the server
             status=Booking.Status.PENDING,
         )
-        
+def create_booking(user, ground_id, day, start, end):
+    try:
+        return _create_booking(user, ground_id, day, start, end)
+    except IntegrityError:
+        raise BookingError("Sorry, that time is already booked. Please choose another slot.") 
+
+
 def cancel_booking(booking):
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
